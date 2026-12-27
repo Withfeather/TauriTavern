@@ -61,6 +61,28 @@ impl HttpEmbeddingRepository {
         })
     }
 
+    async fn embed_user_openai(
+        &self,
+        provider: &str,
+        url: Url,
+        api_key: Option<String>,
+        texts: &[String],
+        model: Option<&str>,
+    ) -> Result<Vec<Vec<f32>>, DomainError> {
+        let mut body = json!({ "input": texts });
+        if let Some(model) = model {
+            body["model"] = json!(model);
+        }
+        let request = self
+            .user_endpoint_client(url.as_str())?
+            .post(url)
+            .json(&body);
+        let response = self
+            .send_json(optional_bearer(request, api_key), provider)
+            .await?;
+        parse_indexed_embeddings(&response, "data", provider)
+    }
+
     async fn embed_vertex(
         &self,
         model: String,
@@ -265,14 +287,8 @@ impl RemoteEmbeddingRepository for HttpEmbeddingRepository {
             }
             RemoteEmbeddingProtocol::LlamaCpp { base_url, api_key } => {
                 let url = v1_embeddings_url(&base_url, "Llama.cpp")?;
-                let request = optional_bearer(
-                    self.user_endpoint_client(&base_url)?
-                        .post(url)
-                        .json(&json!({ "input": texts })),
-                    api_key,
-                );
-                let body = self.send_json(request, "Llama.cpp").await?;
-                parse_indexed_embeddings(&body, "data", "Llama.cpp")
+                self.embed_user_openai("Llama.cpp", url, api_key, &texts, None)
+                    .await
             }
             RemoteEmbeddingProtocol::Vllm {
                 base_url,
@@ -280,14 +296,17 @@ impl RemoteEmbeddingRepository for HttpEmbeddingRepository {
                 model,
             } => {
                 let url = v1_embeddings_url(&base_url, "vLLM")?;
-                let request = optional_bearer(
-                    self.user_endpoint_client(&base_url)?
-                        .post(url)
-                        .json(&json!({ "input": texts, "model": model })),
-                    api_key,
-                );
-                let body = self.send_json(request, "vLLM").await?;
-                parse_indexed_embeddings(&body, "data", "vLLM")
+                self.embed_user_openai("vLLM", url, api_key, &texts, Some(&model))
+                    .await
+            }
+            RemoteEmbeddingProtocol::CustomOpenAi {
+                base_url,
+                api_key,
+                model,
+            } => {
+                let url = joined_url(&base_url, "embeddings")?;
+                self.embed_user_openai("Custom", url, api_key, &texts, Some(&model))
+                    .await
             }
             RemoteEmbeddingProtocol::KoboldCpp { base_url, api_key } => {
                 let url = root_path_url(&base_url, "/api/extra/embeddings", "KoboldCpp")?;
@@ -643,6 +662,11 @@ mod tests {
             RemoteEmbeddingProtocol::Vllm {
                 base_url: base_url(),
                 api_key: Some("key".into()),
+                model: "test".into(),
+            },
+            RemoteEmbeddingProtocol::CustomOpenAi {
+                base_url: base_url(),
+                api_key: None,
                 model: "test".into(),
             },
             RemoteEmbeddingProtocol::KoboldCpp {
