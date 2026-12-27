@@ -129,6 +129,8 @@ test('an API error becomes a marked reply, and the generation still fails for it
     window.toastr.error = message => toasts.push(message);
     const { eventSource, event_types } = await load('scripts/events.js');
     const { oai_settings } = await load('scripts/openai.js');
+    const { t } = await load('scripts/i18n.js');
+    const errorMarker = `[${t`API Error`}]`;
     window.jQuery('#api_button_openai').triggerHandler('click');
     await expect.poll(() => main.online_status).not.toBe('no_connection');
 
@@ -152,7 +154,7 @@ test('an API error becomes a marked reply, and the generation still fails for it
     window.jQuery('#send_textarea').val('Hello');
     await expect(main.sendTextareaMessage()).rejects.toThrow('invalid key');
     await main.waitForGenerationIdle();
-    expect(reply().mes).toBe(`[API Error]\n${reply().extra.api_error.message}`);
+    expect(reply().mes).toBe(`${errorMarker}\n${reply().extra.api_error.message}`);
     expect(received).toEqual([reply().extra.api_error.message]);
     expect(fixture.chatFiles.get('review-chat')).toContain('"api_error"');
 
@@ -160,7 +162,7 @@ test('an API error becomes a marked reply, and the generation still fails for it
     answer = interrupted;
     await main.swipe_right();
     expect(reply().swipes).toHaveLength(2);
-    expect(reply().mes).toBe('Partial\n\n[API Error]\nconnection lost');
+    expect(reply().mes).toBe(`Partial\n\n${errorMarker}\nconnection lost`);
     expect(reply().swipe_info.map(swipe => swipe.extra.api_error.message)).toEqual([received[0], 'connection lost']);
 
     answer = null;
@@ -170,7 +172,7 @@ test('an API error becomes a marked reply, and the generation still fails for it
 
     answer = () => rejected;
     await expect(main.Generate('continue')).rejects.toThrow('invalid key');
-    expect(reply().mes).toMatch(/^A replayed reply\.\n\n\[API Error\]\n/);
+    expect(reply().mes).toBe(`A replayed reply.\n\n${errorMarker}\n${reply().extra.api_error.message}`);
     expect(reply().extra.api_error.message).toContain('invalid key');
     expect(toasts).toEqual([]);
 
