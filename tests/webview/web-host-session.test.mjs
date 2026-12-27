@@ -97,6 +97,26 @@ for (const identity of [HOSTS.windows, HOSTS.android]) {
     }, 30_000);
 }
 
+test('changing personas refreshes the selected alternate greeting without resetting its swipe', async () => {
+    const { window, main, load, host, fixture, failed } = await openSession();
+    const { power_user } = await load('scripts/power-user.js');
+    const { setUserAvatar } = await load('scripts/personas.js');
+    power_user.personas['alice.png'] = 'Alice';
+    const message = main.chat[0];
+    message.swipes = [message.mes, 'Welcome, {{user}}!'];
+    main.ensureSwipes(message);
+    await Promise.race([main.swipe_right(), failed]);
+    const greeting = () => window.document.querySelector('#chat .mes_text').textContent.trim();
+    expect(greeting()).toBe('Welcome, User!');
+
+    await Promise.race([setUserAvatar('alice.png'), failed]);
+    expect(greeting()).toBe('Welcome, Alice!');
+    await Promise.race([host.exit(), failed]);
+    const saved = JSON.parse(fixture.chatFiles.get('review-chat').split('\n')[1]);
+    expect(saved.swipe_id).toBe(1);
+    expect(saved.mes).toBe('Welcome, {{user}}!');
+});
+
 test('Web Host stream reads replay an unacknowledged cursor and cancellation releases a blocked read', async () => {
     const { window, fixture, close } = await createFrontend();
     onTestFinished(close);

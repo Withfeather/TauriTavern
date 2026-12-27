@@ -6,7 +6,6 @@ import {
     characters,
     chat,
     chat_metadata,
-    createOrEditCharacter,
     default_user_avatar,
     eventSource,
     event_types,
@@ -17,6 +16,7 @@ import {
     menu_type,
     name1,
     name2,
+    refreshChatContent,
     reloadCurrentChat,
     saveChatConditional,
     saveMetadata,
@@ -1830,7 +1830,7 @@ async function syncUserNameToPersona({ start = 0, end = chat.length - 1, quiet =
 }
 
 /**
- * Retriggers the first message to reload it from the char definition.
+ * Refresh persona macros in the selected greeting without rebuilding its swipes.
  */
 export async function retriggerFirstMessageOnEmptyChat() {
     if (chat_metadata.tainted) {
@@ -1838,9 +1838,8 @@ export async function retriggerFirstMessageOnEmptyChat() {
     }
     if (selected_group) {
         await reloadCurrentChat();
-    }
-    if (!selected_group && Number(this_chid) >= 0 && chat.length === 1) {
-        await createOrEditCharacter();
+    } else if (Number(this_chid) >= 0 && chat.length === 1 && !chat[0].is_user && !chat[0].is_system) {
+        await refreshChatContent();
     }
 }
 
