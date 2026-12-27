@@ -13,6 +13,7 @@
                     <option value="chutes">Chutes</option>
                     <option value="workers_ai">Cloudflare Workers AI</option>
                     <option value="cohere">Cohere</option>
+                    <option value="custom" data-i18n="Custom (OpenAI-compatible)">Custom (OpenAI-compatible)</option>
                     <option value="electronhub">Electron Hub</option>
                     <option value="extras">Extras (deprecated)</option>
                     <option value="palm">Google AI Studio</option>
@@ -168,6 +169,16 @@
                     <option value="sentence-transformers/msmarco-bert-base-dot-v5">Sentence-BERT</option>
                     <option value="bert-base-uncased">Bert Base Uncased</option>
                 </select>
+            </div>
+            <div class="flex-container flexFlowColumn" id="custom_vectorsModel">
+                <label for="vectors_custom_url" data-i18n="Custom Endpoint (Base URL)">Custom Endpoint (Base URL)</label>
+                <input id="vectors_custom_url" class="text_pole" type="url" placeholder="https://example.com/v1" />
+                <label for="vectors_custom_model" data-i18n="Vectorization Model">Vectorization Model</label>
+                <input id="vectors_custom_model" class="text_pole" type="text" placeholder="text-embedding-3-small" />
+                <button type="button" id="api_key_custom_embeddings" class="menu_button menu_button_icon manage-api-keys" data-key="api_key_custom_embeddings">
+                    <i class="fa-solid fa-key" aria-hidden="true"></i>
+                    <span data-i18n="API key (optional)">API key (optional)</span>
+                </button>
             </div>
             <div class="flex-container flexFlowColumn" id="vllm_vectorsModel">
                 <label for="vectors_vllm_model" data-i18n="Vectorization Model">

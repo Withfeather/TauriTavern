@@ -160,6 +160,11 @@ pub enum RemoteEmbeddingProtocol {
         api_key: Option<String>,
         model: String,
     },
+    CustomOpenAi {
+        base_url: String,
+        api_key: Option<String>,
+        model: String,
+    },
     KoboldCpp {
         base_url: String,
         api_key: Option<String>,

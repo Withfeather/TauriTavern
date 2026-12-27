@@ -189,6 +189,7 @@ impl SecretKeys {
     pub const INFERMATICAI: &'static str = "api_key_infermaticai";
     pub const DREAMGEN: &'static str = "api_key_dreamgen";
     pub const CUSTOM: &'static str = "api_key_custom";
+    pub const CUSTOM_EMBEDDINGS: &'static str = "api_key_custom_embeddings";
     pub const OOBA: &'static str = "api_key_ooba";
     pub const NOMICAI: &'static str = "api_key_nomicai";
     pub const KOBOLDCPP: &'static str = "api_key_koboldcpp";
@@ -257,6 +258,7 @@ impl SecretKeys {
             Self::INFERMATICAI,
             Self::DREAMGEN,
             Self::CUSTOM,
+            Self::CUSTOM_EMBEDDINGS,
             Self::OOBA,
             Self::NOMICAI,
             Self::KOBOLDCPP,

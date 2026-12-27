@@ -73,6 +73,8 @@ const settings = {
     ollama_model: 'mxbai-embed-large',
     ollama_keep: false,
     vllm_model: '',
+    custom_url: '',
+    custom_model: '',
     webllm_model: '',
     google_model: 'text-embedding-005',
     chutes_model: 'chutes-qwen-qwen3-embedding-8b',
@@ -541,7 +543,7 @@ async function synchronizeChat(batchSize = 5) {
                 case 'api_key_missing':
                     return 'API key missing. Save it in the "API Connections" panel.';
                 case 'api_url_missing':
-                    return 'API URL missing. Save it in the "API Connections" panel.';
+                    return 'API URL missing. Check the endpoint for the selected vectorization source.';
                 case 'api_model_missing':
                     return 'Vectorization Source Model is required, but not set.';
                 case 'embedding_auth_failed':
@@ -1028,6 +1030,10 @@ function getVectorsRequestBody(args = {}) {
             body.apiUrl = settings.use_alt_endpoint ? settings.alt_endpoint_url : textgenerationwebui_settings.server_urls[textgen_types.VLLM];
             body.model = extension_settings.vectors.vllm_model;
             break;
+        case 'custom':
+            body.apiUrl = settings.custom_url;
+            body.model = settings.custom_model;
+            break;
         case 'koboldcpp':
             body.apiUrl = settings.use_alt_endpoint ? settings.alt_endpoint_url : textgenerationwebui_settings.server_urls[textgen_types.KOBOLDCPP];
             break;
@@ -1180,7 +1186,8 @@ function throwIfSourceInvalid() {
         }
     }
     else {
-        if (settings.source === 'ollama' && !textgenerationwebui_settings.server_urls[textgen_types.OLLAMA] ||
+        if (settings.source === 'custom' && !settings.custom_url ||
+            settings.source === 'ollama' && !textgenerationwebui_settings.server_urls[textgen_types.OLLAMA] ||
             settings.source === 'vllm' && !textgenerationwebui_settings.server_urls[textgen_types.VLLM] ||
             settings.source === 'koboldcpp' && !textgenerationwebui_settings.server_urls[textgen_types.KOBOLDCPP] ||
             settings.source === 'llamacpp' && !textgenerationwebui_settings.server_urls[textgen_types.LLAMACPP]) {
@@ -1188,7 +1195,9 @@ function throwIfSourceInvalid() {
         }
     }
 
-    if (settings.source === 'ollama' && !settings.ollama_model || settings.source === 'vllm' && !settings.vllm_model) {
+    if (settings.source === 'ollama' && !settings.ollama_model ||
+        settings.source === 'vllm' && !settings.vllm_model ||
+        settings.source === 'custom' && !settings.custom_model) {
         throw new Error('Vectors: API model missing', { cause: 'api_model_missing' });
     }
 
@@ -1409,6 +1418,7 @@ function toggleSettings() {
     $('#ollama_vectorsModel').toggle(source === 'ollama');
     $('#llamacpp_vectorsModel').toggle(source === 'llamacpp');
     $('#vllm_vectorsModel').toggle(source === 'vllm');
+    $('#custom_vectorsModel').toggle(source === 'custom');
     $('#nomicai_apiKey').toggle(source === 'nomicai');
     $('#webllm_vectorsModel').toggle(source === 'webllm');
     $('#koboldcpp_vectorsModel').toggle(source === 'koboldcpp');
@@ -1931,6 +1941,13 @@ export async function init() {
         Object.assign(extension_settings.vectors, settings);
         saveSettingsDebounced();
     });
+    for (const key of ['custom_url', 'custom_model']) {
+        $(`#vectors_${key}`).val(settings[key]).on('input', function () {
+            settings[key] = this.value.trim();
+            Object.assign(extension_settings.vectors, settings);
+            saveSettingsDebounced();
+        });
+    }
     $('#vectors_ollama_keep').prop('checked', settings.ollama_keep).on('input', () => {
         settings.ollama_keep = $('#vectors_ollama_keep').prop('checked');
         Object.assign(extension_settings.vectors, settings);
@@ -2176,11 +2193,12 @@ export async function init() {
         saveSettingsDebounced();
     });
 
-    $('#api_key_nomicai').toggleClass('success', !!secret_state[SECRET_KEYS.NOMICAI]);
+    const vectorKeys = [SECRET_KEYS.NOMICAI, SECRET_KEYS.CUSTOM_EMBEDDINGS];
+    const updateKeyStatus = key => $(`#${key}`).toggleClass('success', !!secret_state[key]);
+    vectorKeys.forEach(updateKeyStatus);
     [event_types.SECRET_WRITTEN, event_types.SECRET_DELETED, event_types.SECRET_ROTATED].forEach(event => {
         eventSource.on(event, (/** @type {string} */ key) => {
-            if (key !== SECRET_KEYS.NOMICAI) return;
-            $('#api_key_nomicai').toggleClass('success', !!secret_state[SECRET_KEYS.NOMICAI]);
+            if (vectorKeys.includes(key)) updateKeyStatus(key);
         });
     });
 

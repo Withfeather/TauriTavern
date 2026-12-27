@@ -14,7 +14,7 @@ use tt_domain::ios_policy::{
     AllowlistMode, AllowlistSetting, IosPolicyActivationReport, IosPolicyScope,
 };
 use tt_domain::models::chat_completion_source::ChatCompletionSource;
-use tt_domain::models::endpoint_url::HostLabel;
+use tt_domain::models::endpoint_url::{HostLabel, parse_user_http_endpoint};
 use tt_domain::models::secret::SecretKeys;
 use tt_domain::models::siliconflow::SiliconFlowEndpoint;
 use tt_domain::models::vertex_ai::VertexAiSettings;
@@ -74,6 +74,9 @@ impl VectorService {
         }
         self.ensure_remote_source_allowed(source)?;
         let endpoint = custom_endpoint(source, request)?;
+        if source == VectorSource::Custom {
+            return Ok(Some(parse_user_http_endpoint(endpoint)?));
+        }
         Url::parse(endpoint).map(Some).map_err(|error| {
             ApplicationError::ValidationError(format!("Invalid server URL {endpoint:?}: {error}"))
         })
@@ -503,6 +506,11 @@ impl VectorService {
                 api_key: self.optional_secret(SecretKeys::VLLM).await?,
                 model: required_value(&context.model, "model")?.to_string(),
             },
+            VectorSource::Custom => RemoteEmbeddingProtocol::CustomOpenAi {
+                base_url: custom_endpoint(context.source, request)?.to_string(),
+                api_key: self.optional_secret(SecretKeys::CUSTOM_EMBEDDINGS).await?,
+                model: context.model.clone(),
+            },
             VectorSource::KoboldCpp => RemoteEmbeddingProtocol::KoboldCpp {
                 base_url: custom_endpoint(context.source, request)?.to_string(),
                 api_key: self.optional_secret(SecretKeys::KOBOLDCPP).await?,
@@ -570,6 +578,7 @@ enum VectorSource {
     Ollama,
     LlamaCpp,
     Vllm,
+    Custom,
     WebLlm,
     KoboldCpp,
     VertexAi,
@@ -595,6 +604,7 @@ impl VectorSource {
             "ollama" => Ok(Self::Ollama),
             "llamacpp" => Ok(Self::LlamaCpp),
             "vllm" => Ok(Self::Vllm),
+            "custom" => Ok(Self::Custom),
             "webllm" => Ok(Self::WebLlm),
             "koboldcpp" => Ok(Self::KoboldCpp),
             "vertexai" => Ok(Self::VertexAi),
@@ -623,6 +633,7 @@ impl VectorSource {
             Self::Ollama => "ollama",
             Self::LlamaCpp => "llamacpp",
             Self::Vllm => "vllm",
+            Self::Custom => "custom",
             Self::WebLlm => "webllm",
             Self::KoboldCpp => "koboldcpp",
             Self::VertexAi => "vertexai",
@@ -648,9 +659,12 @@ impl VectorSource {
             Self::WorkersAi => Some(ChatCompletionSource::WorkersAi),
             Self::ElectronHub => Some(ChatCompletionSource::ElectronHub),
             Self::Mistral => Some(ChatCompletionSource::MistralAi),
-            Self::Extras | Self::Ollama | Self::LlamaCpp | Self::Vllm | Self::KoboldCpp => {
-                Some(ChatCompletionSource::Custom)
-            }
+            Self::Extras
+            | Self::Ollama
+            | Self::LlamaCpp
+            | Self::Vllm
+            | Self::Custom
+            | Self::KoboldCpp => Some(ChatCompletionSource::Custom),
             Self::Transformers | Self::TogetherAi | Self::NomicAi | Self::WebLlm => None,
         }
     }
@@ -658,7 +672,12 @@ impl VectorSource {
     const fn uses_custom_endpoint(self) -> bool {
         matches!(
             self,
-            Self::Extras | Self::Ollama | Self::LlamaCpp | Self::Vllm | Self::KoboldCpp
+            Self::Extras
+                | Self::Ollama
+                | Self::LlamaCpp
+                | Self::Vllm
+                | Self::Custom
+                | Self::KoboldCpp
         )
     }
 }
@@ -693,7 +712,7 @@ impl SourceContext {
         let model = local_model
             .map(|model| model.id().to_string())
             .unwrap_or_else(|| source_model(source, &request.model));
-        if source == VectorSource::KoboldCpp {
+        if matches!(source, VectorSource::KoboldCpp | VectorSource::Custom) {
             required_value(&model, "model")?;
         }
         // Only a user-run server can serve different weights under the same model name.
@@ -791,6 +810,7 @@ fn source_model(source: VectorSource, requested: &str) -> String {
         | VectorSource::NomicAi
         | VectorSource::LlamaCpp
         | VectorSource::Vllm
+        | VectorSource::Custom
         | VectorSource::WebLlm => "",
     }
     .to_string()
@@ -1198,6 +1218,7 @@ mod tests {
             Arc::new(ActiveSecrets(HashMap::from([
                 (SecretKeys::SILICONFLOW, "siliconflow-key"),
                 (SecretKeys::WORKERS_AI, "workers-key"),
+                (SecretKeys::CUSTOM_EMBEDDINGS, "embedding-key"),
                 (
                     SecretKeys::VERTEXAI_SERVICE_ACCOUNT,
                     r#"{"project_id":"vertex-project"}"#,
@@ -1216,6 +1237,7 @@ mod tests {
                 "vertexai_region": "europe-west4",
                 "vertexai_express_project_id": "",
             }),
+            json!({ "source": "custom", "apiUrl": "https://example.test/gateway/v1", "model": "embed" }),
         ] {
             let mut body = json!({ "collectionId": "chat", "searchText": "hello" });
             body.as_object_mut()
@@ -1244,6 +1266,13 @@ mod tests {
                 if connection.base_url
                     == "https://europe-west4-aiplatform.googleapis.com/v1/projects/vertex-project/locations/europe-west4"
                     && matches!(connection.credential, VertexAiCredential::ServiceAccount(_))
+        ));
+        assert!(matches!(
+            &protocols[3],
+            RemoteEmbeddingProtocol::CustomOpenAi { base_url, api_key, model }
+                if base_url == "https://example.test/gateway/v1"
+                    && api_key.as_deref() == Some("embedding-key")
+                    && model == "embed"
         ));
     }
 }
