@@ -66,3 +66,24 @@ test('deleting a tall last reply from its top keeps the reader at the end', asyn
     expect(distanceFromEnd()).toBeLessThan(1);
     expect(errors).toEqual([]);
 });
+
+test('entering delete mode keeps the end in view and focuses the latest checkbox only when visible', async () => {
+    await openChatOfTallReplies();
+    const open = window.document.getElementById('option_delete_mes');
+    const cancel = window.document.getElementById('dialogue_del_mes_cancel');
+    open.click();
+    await settle();
+    expect(distanceFromEnd()).toBeLessThan(1);
+    expect(window.document.activeElement).toBe(cancel);
+    cancel.click();
+
+    await Promise.race([main.sendMessageAsUser('Next.', ''), failed]);
+    await settle();
+    open.click();
+    await settle();
+    expect(distanceFromEnd()).toBeLessThan(1);
+    expect(window.document.activeElement).toBe(chat.querySelector('.last_mes .del_checkbox'));
+    expect(chat.querySelector('.del_checkbox:checked')).toBeNull();
+    cancel.click();
+    expect(errors).toEqual([]);
+});

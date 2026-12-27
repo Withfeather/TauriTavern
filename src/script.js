@@ -9883,7 +9883,9 @@ function openMessageDelete(fromSlashCommand) {
         $('#dialogue_del_mes').css('display', 'block');
         $('#send_form').css('display', 'none');
         syncMountedDeleteState(chatSurface.getMountedMessageIds());
-        const target = chatElement[0].querySelector('.del_checkbox') ?? document.getElementById('dialogue_del_mes_cancel');
+        // WebKit can scroll to an off-screen checkbox even with preventScroll.
+        const lastCheckbox = chatSurface.getMessageElement(chat.length - 1)?.querySelector(':scope > .del_checkbox');
+        const target = isElementInViewport(lastCheckbox) ? lastCheckbox : document.getElementById('dialogue_del_mes_cancel');
         target.focus({ preventScroll: true });
     } else {
         console.debug(`
